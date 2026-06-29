@@ -1,6 +1,7 @@
 import express from "express";
 import morgan from "morgan";
 import cors from "cors";
+import { join } from "path";
 import apiRouter from "./routes";
 import config from "./config";
 import { errorHandler } from "./middlewares/errorHandler";
@@ -53,6 +54,26 @@ app.use(errorHandler);
  * Bind the app to a specified port
  * You can access your app at http://localhost:<port>
  */
-app.listen(config.port || 8080, () =>
-  console.log(`Server listening on port ${config.port}...`)
-);
+const basePort = config.port || 8080;
+const fallbackPort = basePort + 1;
+
+function startServer(portToUse) {
+  const server = app.listen(portToUse, () =>
+    console.log(`Server listening on port ${portToUse}...`)
+  );
+
+  server.on("error", (error) => {
+    if (error.code === "EADDRINUSE") {
+      if (portToUse === fallbackPort) {
+        console.error(`Both ports ${basePort} and ${fallbackPort} are in use. Please free one or set PORT to a different value.`);
+        process.exit(1);
+      }
+      console.warn(`Port ${portToUse} is already in use. Trying fallback port ${fallbackPort}...`);
+      startServer(fallbackPort);
+      return;
+    }
+    throw error;
+  });
+}
+
+startServer(basePort);
